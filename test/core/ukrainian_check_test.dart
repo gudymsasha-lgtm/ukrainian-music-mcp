@@ -132,4 +132,41 @@ void main() {
     expect(lookups['lviv'], 1);
     expect(lookups['lviv-oblast'], 1);
   });
+
+  test('stops walking at the first foreign code', () async {
+    final a = artist(area: const AreaRef(mbid: 'krakow', name: 'Kraków'));
+    expect(await check.isUkrainian(a), isFalse);
+    expect(lookups, {'krakow': 1}); // Lesser Poland is PL-12: no more lookups
+  });
+
+  test('known foreign country without begin area needs no lookups', () async {
+    final a = artist(
+      country: 'US',
+      area: const AreaRef(mbid: 'lviv', name: 'Somewhere'),
+    );
+    expect(await check.isUkrainian(a), isFalse);
+    expect(lookups, isEmpty);
+  });
+
+  test('foreign country but Ukrainian begin area is Ukrainian', () async {
+    final a = artist(
+      country: 'US',
+      beginArea: const AreaRef(mbid: 'lviv', name: 'Lviv'),
+    );
+    expect(await check.isUkrainian(a), isTrue);
+  });
+
+  test('ref with a foreign country code is skipped without lookup', () async {
+    final a = artist(
+      area:
+          const AreaRef(mbid: 'poland', name: 'Poland', iso31661Codes: ['PL']),
+    );
+    expect(await check.isUkrainian(a), isFalse);
+    expect(lookups, isEmpty);
+  });
+
+  test('failed area lookup counts as not Ukrainian', () async {
+    final a = artist(beginArea: const AreaRef(mbid: 'missing', name: '?'));
+    expect(await check.isUkrainian(a), isFalse);
+  });
 }

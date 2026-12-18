@@ -45,7 +45,7 @@ void main() {
     final result = await serviceWith(mb, ukrainian: {'t1'})
         .similarUkrainianArtists('Seed');
 
-    expect(mb.searches.last, 'country:UA AND tag:("rock" OR "indie" OR "pop")');
+    expect(mb.searches.last, 'country:UA AND tag:("rock" OR "pop" OR "jazz")');
     expect(ids(result), ['t1']);
     expect(bases(result), ['tags']);
     expect((result['sources'] as List).map((s) => (s as Map)['name']),
@@ -110,5 +110,43 @@ void main() {
     mb.onSearch = (_) => [];
     final result = await serviceWith(mb).ukrainianAlternative('Nobody');
     expect(result['status'], 'not_found');
+  });
+
+  test('fetches LB candidates with one batched search, no lookups', () async {
+    await serviceWith(
+      mb,
+      ukrainian: {'ua1'},
+      similar: [_similar('us1'), _similar('ua1')],
+    ).similarUkrainianArtists('Seed');
+    expect(mb.searches, contains('arid:(us1 OR ua1)'));
+    expect(mb.artistLookups, 1); // only the seed itself
+  });
+
+  test('checks at most 10 LB candidates', () async {
+    await serviceWith(
+      mb,
+      similar: [for (var i = 0; i < 20; i++) _similar('c$i')],
+    ).similarUkrainianArtists('Seed');
+    final arid = mb.searches.firstWhere((q) => q.startsWith('arid:'));
+    expect(' OR '.allMatches(arid).length + 1, 10);
+  });
+
+  test('stops at the time budget and says results are partial', () async {
+    final result = await serviceWith(
+      mb,
+      ukrainian: {'ua1'},
+      similar: [_similar('ua1')],
+      timeBudget: Duration.zero,
+    ).similarUkrainianArtists('Seed');
+    expect(bases(result), isNot(contains('listenbrainz')));
+    expect(result['note'], 'partial results: time limit reached');
+  });
+
+  test('tag fallback ignores non-genre tags', () async {
+    mb.artists['seed'] =
+        artistJson('seed', 'Seed', tags: ['ukrainian', 'seen live']);
+    final result = await serviceWith(mb).similarUkrainianArtists('Seed');
+    expect(mb.searches.where((q) => q.contains('tag:')), isEmpty);
+    expect(result['note'], 'not enough data for this artist');
   });
 }

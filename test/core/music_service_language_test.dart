@@ -25,6 +25,8 @@ Map<String, Object?> _release(
       ],
     };
 
+const _recId = '3c3c3c3c-0000-4000-8000-000000000001';
+
 void main() {
   late FakeMusicBrainz mb;
 
@@ -42,8 +44,8 @@ void main() {
   });
 
   test('detectSongLanguage with mbid uses release languages', () async {
-    mb.recordings['r1'] = {
-      'id': 'r1',
+    mb.recordings[_recId] = {
+      'id': _recId,
       'title': 'Stefania',
       'releases': [
         {
@@ -53,9 +55,9 @@ void main() {
       ],
     };
     final result = await serviceWith(mb)
-        .detectSongLanguage(title: '', recordingMbid: 'r1');
+        .detectSongLanguage(title: '', recordingMbid: _recId);
     expect(result['title'], 'Stefania');
-    expect(result['recording_mbid'], 'r1');
+    expect(result['recording_mbid'], _recId);
     expect((result['verdict'] as Map)['language'], 'ukrainian');
     expect((result['verdict'] as Map)['basis'], 'musicbrainz');
   });
@@ -105,5 +107,36 @@ void main() {
     final result = await serviceWith(mb).ukrainianDiscography('Sonce');
     expect(result['status'], 'ambiguous');
     expect(mb.releaseCalls, 0);
+  });
+
+  test('detectSongLanguage rejects a recording_mbid that is not a UUID',
+      () async {
+    expect(
+      () => serviceWith(mb)
+          .detectSongLanguage(title: 'x', recordingMbid: 'abc/../x'),
+      throwsArgumentError,
+    );
+  });
+
+  test('detectSongLanguage returns not_found for an unknown recording',
+      () async {
+    final result = await serviceWith(mb)
+        .detectSongLanguage(title: 'x', recordingMbid: _recId);
+    expect(result['status'], 'not_found');
+  });
+
+  test('short release pages are not skipped', () async {
+    mb.onReleases = (offset) => {
+          'release-count': 150,
+          'releases': [
+            for (var i = offset; i < offset + 25 && i < 150; i++)
+              _release('r$i', 'ukr', [('rec$i', 'Song $i')]),
+          ],
+        };
+    final result = await serviceWith(mb).ukrainianDiscography('Artist');
+    expect(mb.releaseCalls, 6);
+    expect(result['releases_scanned'], 150);
+    expect(result['truncated'], isFalse);
+    expect(result['ukrainian'] as List, hasLength(150));
   });
 }

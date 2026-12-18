@@ -2,8 +2,10 @@ import '../http/http_gateway.dart';
 import '../models/models.dart';
 import '../sources/listenbrainz_client.dart';
 import '../sources/musicbrainz_client.dart';
+import '../data/genres.dart';
 import '../sources/wikipedia_client.dart';
 import 'artist_resolver.dart';
+import 'ids.dart';
 import 'language_detector.dart';
 import 'lucene.dart';
 import 'ukrainian_check.dart';
@@ -19,6 +21,7 @@ class MusicService {
     required WikipediaClient wiki,
     UkrainianCheck? check,
     ArtistResolver? resolver,
+    this.neighborsTimeBudget = const Duration(seconds: 40),
   })  : _lb = lb,
         _wiki = wiki,
         _check = check ?? UkrainianCheck(mb),
@@ -29,6 +32,13 @@ class MusicService {
   final WikipediaClient _wiki;
   final UkrainianCheck _check;
   final ArtistResolver _resolver;
+
+  /// After this long, similar/alternative searches stop checking candidates
+  /// and return what they have (MCP clients time out around a minute).
+  final Duration neighborsTimeBudget;
+
+  /// How many ListenBrainz candidates are checked.
+  static const _maxCandidates = 10;
 
   static const maxReleasesDefault = 200;
   static const _pageSize = 100;
@@ -50,10 +60,11 @@ class MusicService {
         'country:UA'
       else
         '(area:${luceneQuote(cityName)} OR beginarea:${luceneQuote(cityName)})',
-      if (_clean(query) case final q?) 'artist:${luceneQuote(q)}',
+      if (_clean(query) case final q?)
+        '(artist:${luceneQuote(q)} OR alias:${luceneQuote(q)})',
       if (_clean(genre) case final g?) 'tag:${luceneQuote(g)}',
       if (decade != null)
-        'begin:[${decade - decade % 10} TO ${decade - decade % 10 + 9}]',
+        'begin:[${decade - decade % 10} TO ${decade - decade % 10 + 10}}',
       if (activeOnly) 'ended:false',
     ];
     final lucene = parts.join(' AND ');
@@ -116,33 +127,58 @@ class MusicService {
     if (resolution is! Found) return _failure(resolution, nameOrMbid);
     final seed = resolution.artist;
     final max = limit.clamp(1, 25);
+    final clock = Stopwatch()..start();
+    var timedOut = false;
 
     final found = <Json>[];
     final seen = {seed.mbid};
 
     final similar = await _lb.similarArtists(seed.mbid, limit: 20);
-    for (final s in similar.take(15)) {
-      if (found.length >= max) break;
-      if (!seen.add(s.mbid)) continue;
-      final Artist candidate;
+    final candidateIds = [
+      for (final s in similar.take(_maxCandidates))
+        if (s.mbid != seed.mbid) s.mbid,
+    ];
+    if (candidateIds.isNotEmpty) {
+      // One search fetches every candidate instead of one lookup each.
+      List<Artist> candidates;
       try {
-        candidate = await mb.getArtist(s.mbid);
+        candidates = await mb.searchArtists(
+          'arid:(${candidateIds.join(' OR ')})',
+          limit: candidateIds.length,
+        );
       } on UpstreamException {
-        continue;
+        candidates = const [];
       }
-      if (await _check.isUkrainian(candidate)) {
-        found.add({...candidate.toJson(), 'basis': 'listenbrainz'});
+      final byId = {for (final a in candidates) a.mbid: a};
+      for (final id in candidateIds) {
+        if (found.length >= max) break;
+        if (clock.elapsed > neighborsTimeBudget) {
+          timedOut = true;
+          break;
+        }
+        final candidate = byId[id];
+        if (candidate == null || !seen.add(id)) continue;
+        if (await _check.isUkrainian(candidate)) {
+          found.add({...candidate.toJson(), 'basis': 'listenbrainz'});
+        }
       }
     }
 
-    if (found.length < max && seed.tags.isNotEmpty) {
-      final tags = seed.tags.take(3).map(luceneQuote).join(' OR ');
-      final hits =
-          await mb.searchArtists('country:UA AND tag:($tags)', limit: 25);
-      for (final a in hits) {
-        if (found.length >= max) break;
-        if (!seen.add(a.mbid)) continue;
-        found.add({...a.toJson(), 'basis': 'tags'});
+    // Only real genres: folksonomy tags like "ukrainian" or "seen live"
+    // would match almost any Ukrainian artist.
+    final genreTags = seed.tags.where(kGenres.contains).take(3).toList();
+    if (found.length < max && genreTags.isNotEmpty) {
+      final tags = genreTags.map(luceneQuote).join(' OR ');
+      try {
+        final hits =
+            await mb.searchArtists('country:UA AND tag:($tags)', limit: 25);
+        for (final a in hits) {
+          if (found.length >= max) break;
+          if (!seen.add(a.mbid)) continue;
+          found.add({...a.toJson(), 'basis': 'tags'});
+        }
+      } on UpstreamException {
+        if (found.isEmpty) rethrow;
       }
     }
 
@@ -150,7 +186,10 @@ class MusicService {
       'status': 'ok',
       'seed': seed.toJson(),
       'artists': found,
-      if (found.isEmpty) 'note': 'not enough data for this artist',
+      if (timedOut)
+        'note': 'partial results: time limit reached'
+      else if (found.isEmpty)
+        'note': 'not enough data for this artist',
       'sources': _sources([
         kMusicBrainzSource,
         if (similar.isNotEmpty) kListenBrainzSource,
@@ -173,7 +212,22 @@ class MusicService {
         'sources': <Json>[],
       };
     }
-    final recording = await mb.getRecording(mbid);
+    if (!isMbid(mbid)) {
+      throw ArgumentError(
+        'recording_mbid must be a MusicBrainz ID (UUID), got "$mbid".',
+      );
+    }
+    final Recording recording;
+    try {
+      recording = await mb.getRecording(mbid);
+    } on UpstreamException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      return {
+        'status': 'not_found',
+        'recording_mbid': mbid,
+        'sources': _sources([kMusicBrainzSource]),
+      };
+    }
     final effectiveTitle = title.trim().isEmpty ? recording.title : title;
     return {
       'status': 'ok',
@@ -215,8 +269,9 @@ class MusicService {
         }
       }
       if (page.releases.isEmpty) break;
-      offset += _pageSize;
-    } while (offset < total && offset < maxReleases);
+      // MusicBrainz may return fewer than asked; advance by what came back.
+      offset += page.releases.length;
+    } while (offset < total && scanned < maxReleases);
 
     final buckets = <String, List<Json>>{
       'ukrainian': [],
@@ -246,7 +301,7 @@ class MusicService {
       'artist': artist.toJson(),
       ...buckets,
       'releases_scanned': scanned,
-      'truncated': total > maxReleases,
+      'truncated': scanned < total,
       'sources': _sources([kMusicBrainzSource]),
     };
   }

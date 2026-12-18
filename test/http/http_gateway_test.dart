@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -119,5 +120,40 @@ void main() {
   test('getJsonList returns a JSON array', () async {
     final gw = HttpGateway(inner: MockClient((_) async => _json([1, 2])));
     expect(await gw.getJsonList(_lb1, service: 'listenbrainz'), [1, 2]);
+  });
+
+  test('retries once on network error then succeeds', () async {
+    var calls = 0;
+    final gw = HttpGateway(
+      inner: MockClient((_) async {
+        calls++;
+        if (calls == 1) throw http.ClientException('flaky');
+        return _json({'ok': true});
+      }),
+      retryDelay: Duration.zero,
+      minIntervalByHost: const {},
+    );
+    expect(await gw.getJson(_mb1, service: 'musicbrainz'), {'ok': true});
+    expect(calls, 2);
+  });
+
+  test('times out a stalled request', () async {
+    var calls = 0;
+    final gw = HttpGateway(
+      inner: MockClient((_) {
+        calls++;
+        return Completer<http.Response>().future; // never completes
+      }),
+      requestTimeout: const Duration(milliseconds: 50),
+      retryDelay: Duration.zero,
+      minIntervalByHost: const {},
+    );
+    await expectLater(
+      gw.getJson(_mb1, service: 'musicbrainz'),
+      throwsA(
+        isA<UpstreamException>().having((e) => e.statusCode, 'status', null),
+      ),
+    );
+    expect(calls, 2);
   });
 }

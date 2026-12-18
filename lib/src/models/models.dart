@@ -43,17 +43,20 @@ class AreaRef {
   const AreaRef({
     required this.mbid,
     required this.name,
+    this.iso31661Codes = const [],
     this.iso31662Codes = const [],
   });
 
   factory AreaRef.fromJson(Map<String, dynamic> json) => AreaRef(
         mbid: json['id'] as String,
         name: json['name'] as String? ?? '',
+        iso31661Codes: _strings(json['iso-3166-1-codes']),
         iso31662Codes: _strings(json['iso-3166-2-codes']),
       );
 
   final String mbid;
   final String name;
+  final List<String> iso31661Codes;
   final List<String> iso31662Codes;
 
   Map<String, Object?> toJson() => {'mbid': mbid, 'name': name};
@@ -116,6 +119,8 @@ class Artist {
     this.tags = const [],
     this.disambiguation,
     this.wikidataId,
+    this.members = const [],
+    this.links = const [],
     this.score = 0,
   });
 
@@ -130,12 +135,24 @@ class Artist {
             ((b['count'] as num?) ?? 0).compareTo((a['count'] as num?) ?? 0),
       );
     String? wikidata;
+    final links = <Map<String, String>>[];
+    final members = <String>[];
     for (final rel in (json['relations'] as List? ?? const [])) {
       final r = _map(rel);
-      final url = _map(r?['url'])?['resource'] as String?;
-      if (r?['type'] == 'wikidata' && url != null) {
-        wikidata = url.split('/').last;
-        break;
+      if (r == null) continue;
+      final type = r['type'] as String? ?? '';
+      final url = _map(r['url'])?['resource'] as String?;
+      if (url != null) {
+        links.add({'type': type, 'url': url});
+        if (type == 'wikidata') wikidata ??= url.split('/').last;
+      }
+      final other = _map(r['artist']);
+      final memberName = other?['name'] as String?;
+      if (type == 'member of band' &&
+          r['direction'] == 'backward' &&
+          memberName != null &&
+          !members.contains(memberName)) {
+        members.add(memberName);
       }
     }
     final area = _map(json['area']);
@@ -156,6 +173,8 @@ class Artist {
           ? null
           : json['disambiguation'] as String,
       wikidataId: wikidata,
+      members: members,
+      links: links,
       score: score is num ? score.toInt() : int.tryParse('$score') ?? 0,
     );
   }
@@ -175,6 +194,12 @@ class Artist {
   final String? disambiguation;
   final String? wikidataId;
 
+  /// Band members (for groups), from artist relations.
+  final List<String> members;
+
+  /// URL relations: `{type, url}`.
+  final List<Map<String, String>> links;
+
   /// Search relevance (0 for lookups).
   final int score;
 
@@ -190,6 +215,8 @@ class Artist {
         'end': end,
         'ended': ended,
         'tags': tags,
+        if (members.isNotEmpty) 'members': members,
+        if (links.isNotEmpty) 'links': links,
         'musicbrainz_url': 'https://musicbrainz.org/artist/$mbid',
       };
 }

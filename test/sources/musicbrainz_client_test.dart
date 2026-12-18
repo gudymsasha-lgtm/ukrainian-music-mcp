@@ -54,7 +54,13 @@ void main() {
 
     expect(requested.single.path,
         '/ws/2/artist/1a1a1a1a-0000-4000-8000-000000000001');
-    expect(requested.single.queryParameters['inc'], 'tags url-rels');
+    expect(
+        requested.single.queryParameters['inc'], 'tags url-rels artist-rels');
+    expect(artist.members, ['Sviatoslav Vakarchuk']); // backward only, no dupes
+    expect(
+        artist.links.map((l) => l['type']), ['official homepage', 'wikidata']);
+    expect(artist.area?.iso31661Codes, ['UA']);
+    expect(artist.toJson()['members'], ['Sviatoslav Vakarchuk']);
     expect(artist.wikidataId, 'Q1234567');
     expect(artist.beginArea?.name, 'Lviv'); // begin_area spelling
     expect(artist.disambiguation, 'Ukrainian rock band');

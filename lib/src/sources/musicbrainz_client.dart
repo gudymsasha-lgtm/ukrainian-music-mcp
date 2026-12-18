@@ -31,7 +31,7 @@ class MusicBrainzClient {
   /// Looks up one artist with tags and URL relations.
   Future<Artist> getArtist(String mbid) async {
     final json = await _gw.getJson(
-      _uri('artist/$mbid', {'inc': 'tags url-rels'}),
+      _uri('artist/$mbid', {'inc': 'tags url-rels artist-rels'}),
       service: _service,
     );
     return Artist.fromJson(json);

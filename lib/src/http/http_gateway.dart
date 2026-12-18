@@ -33,6 +33,7 @@ class HttpGateway {
     },
     this.cacheTtl = const Duration(hours: 24),
     this.retryDelay = const Duration(seconds: 2),
+    this.requestTimeout = const Duration(seconds: 15),
     this.userAgent = kUserAgent,
     DateTime Function()? now,
   })  : _inner = inner ?? http.Client(),
@@ -42,6 +43,9 @@ class HttpGateway {
   final Map<String, Duration> minIntervalByHost;
   final Duration cacheTtl;
   final Duration retryDelay;
+
+  /// A request that takes longer than this counts as a network error.
+  final Duration requestTimeout;
   final String userAgent;
   final DateTime Function() _now;
 
@@ -80,8 +84,13 @@ class HttpGateway {
         response = await _inner.get(
           uri,
           headers: {'User-Agent': userAgent, 'Accept': 'application/json'},
-        );
+        ).timeout(requestTimeout);
       } on Exception catch (e) {
+        if (attempt == 1) {
+          log('$service network error ($e), retrying once');
+          await Future<void>.delayed(retryDelay);
+          continue;
+        }
         throw UpstreamException(service, null, e.toString());
       }
       final status = response.statusCode;

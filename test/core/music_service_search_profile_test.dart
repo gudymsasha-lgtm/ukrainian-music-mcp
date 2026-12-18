@@ -19,8 +19,8 @@ void main() {
     );
     expect(
       mb.searches.single,
-      'country:UA AND artist:"Okean" AND tag:"rock" '
-      'AND begin:[1990 TO 1999] AND ended:false',
+      'country:UA AND (artist:"Okean" OR alias:"Okean") AND tag:"rock" '
+      'AND begin:[1990 TO 2000} AND ended:false',
     );
     expect(result['status'], 'ok');
     expect(
@@ -47,7 +47,8 @@ void main() {
 
   test('search escapes quotes in query', () async {
     await serviceWith(mb).searchUkrainianArtists(query: 'A "B"');
-    expect(mb.searches.single, r'country:UA AND artist:"A \"B\""');
+    expect(mb.searches.single,
+        r'country:UA AND (artist:"A \"B\"" OR alias:"A \"B\"")');
   });
 
   test('search clamps limit to 25', () async {

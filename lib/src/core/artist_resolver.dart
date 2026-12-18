@@ -1,6 +1,7 @@
 import '../http/http_gateway.dart';
 import '../models/models.dart';
 import '../sources/musicbrainz_client.dart';
+import 'ids.dart';
 import 'lucene.dart';
 
 sealed class ArtistResolution {
@@ -27,16 +28,11 @@ class ArtistResolver {
 
   final MusicBrainzClient _mb;
 
-  static final _uuid = RegExp(
-    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-    caseSensitive: false,
-  );
-
   Future<ArtistResolution> resolve(String nameOrMbid) async {
     final input = nameOrMbid.trim();
     if (input.isEmpty) return const NotFound();
 
-    if (_uuid.hasMatch(input)) {
+    if (isMbid(input)) {
       try {
         return Found(await _mb.getArtist(input));
       } on UpstreamException catch (e) {

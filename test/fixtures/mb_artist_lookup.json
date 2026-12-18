@@ -7,22 +7,61 @@
   "area": {
     "id": "a0a0a0a0-0000-4000-8000-00000000ua00",
     "name": "Ukraine",
-    "iso-3166-1-codes": ["UA"]
+    "iso-3166-1-codes": [
+      "UA"
+    ]
   },
   "begin_area": {
     "id": "a0a0a0a0-0000-4000-8000-0000000lviv",
     "name": "Lviv"
   },
-  "life-span": { "begin": "1994-10-12", "end": null, "ended": false },
-  "tags": [{ "count": 5, "name": "rock" }],
+  "life-span": {
+    "begin": "1994-10-12",
+    "end": null,
+    "ended": false
+  },
+  "tags": [
+    {
+      "count": 5,
+      "name": "rock"
+    }
+  ],
   "relations": [
     {
       "type": "official homepage",
-      "url": { "resource": "https://www.okeanelzy.com/" }
+      "url": {
+        "resource": "https://www.okeanelzy.com/"
+      }
     },
     {
       "type": "wikidata",
-      "url": { "resource": "https://www.wikidata.org/wiki/Q1234567" }
+      "url": {
+        "resource": "https://www.wikidata.org/wiki/Q1234567"
+      }
+    },
+    {
+      "type": "member of band",
+      "direction": "backward",
+      "artist": {
+        "id": "m1",
+        "name": "Sviatoslav Vakarchuk"
+      }
+    },
+    {
+      "type": "member of band",
+      "direction": "backward",
+      "artist": {
+        "id": "m1",
+        "name": "Sviatoslav Vakarchuk"
+      }
+    },
+    {
+      "type": "member of band",
+      "direction": "forward",
+      "artist": {
+        "id": "sg",
+        "name": "Some Supergroup"
+      }
     }
   ]
 }
