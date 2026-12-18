@@ -1,0 +1,123 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:test/test.dart';
+import 'package:ukr_music_mcp/src/http/http_gateway.dart';
+
+http.Response _json(Object body, [int status = 200]) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+final _mb1 = Uri.parse('https://musicbrainz.org/ws/2/artist?query=a&fmt=json');
+final _mb2 = Uri.parse('https://musicbrainz.org/ws/2/artist?query=b&fmt=json');
+final _lb1 = Uri.parse('https://labs.api.listenbrainz.org/x?a=1');
+final _lb2 = Uri.parse('https://labs.api.listenbrainz.org/x?a=2');
+
+void main() {
+  test('sends User-Agent on every request', () async {
+    final agents = <String?>[];
+    final gw = HttpGateway(
+      inner: MockClient((req) async {
+        agents.add(req.headers['user-agent'] ?? req.headers['User-Agent']);
+        return _json({'ok': true});
+      }),
+    );
+    await gw.getJson(_lb1, service: 'listenbrainz');
+    await gw.getJson(_lb2, service: 'listenbrainz');
+    expect(agents, [kUserAgent, kUserAgent]);
+  });
+
+  test('spaces musicbrainz.org requests by >= 1100 ms', () async {
+    final gw = HttpGateway(inner: MockClient((_) async => _json({})));
+    final watch = Stopwatch()..start();
+    await gw.getJson(_mb1, service: 'musicbrainz');
+    await gw.getJson(_mb2, service: 'musicbrainz');
+    expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(1100));
+  });
+
+  test('does not throttle other hosts', () async {
+    final gw = HttpGateway(inner: MockClient((_) async => _json({})));
+    final watch = Stopwatch()..start();
+    await gw.getJson(_lb1, service: 'listenbrainz');
+    await gw.getJson(_lb2, service: 'listenbrainz');
+    expect(watch.elapsedMilliseconds, lessThan(300));
+  });
+
+  test('serves repeated URI from cache within TTL', () async {
+    var calls = 0;
+    final gw = HttpGateway(
+      inner: MockClient((_) async {
+        calls++;
+        return _json({'n': calls});
+      }),
+    );
+    final a = await gw.getJson(_lb1, service: 'listenbrainz');
+    final b = await gw.getJson(_lb1, service: 'listenbrainz');
+    expect(calls, 1);
+    expect(b, a);
+  });
+
+  test('refetches after TTL', () async {
+    var calls = 0;
+    var clock = DateTime(2026, 12, 18);
+    final gw = HttpGateway(
+      inner: MockClient((_) async {
+        calls++;
+        return _json({'n': calls});
+      }),
+      now: () => clock,
+    );
+    await gw.getJson(_lb1, service: 'listenbrainz');
+    clock = clock.add(const Duration(hours: 25));
+    await gw.getJson(_lb1, service: 'listenbrainz');
+    expect(calls, 2);
+  });
+
+  test('retries once on 503 then succeeds', () async {
+    final statuses = [503, 200];
+    final gw = HttpGateway(
+      inner: MockClient((_) async => _json({'ok': true}, statuses.removeAt(0))),
+      retryDelay: Duration.zero,
+      minIntervalByHost: const {},
+    );
+    final result = await gw.getJson(_mb1, service: 'musicbrainz');
+    expect(result, {'ok': true});
+  });
+
+  test('throws UpstreamException after second 503', () async {
+    final gw = HttpGateway(
+      inner: MockClient((_) async => _json({}, 503)),
+      retryDelay: Duration.zero,
+      minIntervalByHost: const {},
+    );
+    expect(
+      () => gw.getJson(_mb1, service: 'musicbrainz'),
+      throwsA(
+        isA<UpstreamException>()
+            .having((e) => e.statusCode, 'statusCode', 503)
+            .having((e) => e.service, 'service', 'musicbrainz'),
+      ),
+    );
+  });
+
+  test('throws UpstreamException on network error', () async {
+    final gw = HttpGateway(
+      inner: MockClient((_) async => throw http.ClientException('offline')),
+      minIntervalByHost: const {},
+    );
+    expect(
+      () => gw.getJson(_mb1, service: 'musicbrainz'),
+      throwsA(
+        isA<UpstreamException>().having((e) => e.statusCode, 'status', null),
+      ),
+    );
+  });
+
+  test('getJsonList returns a JSON array', () async {
+    final gw = HttpGateway(inner: MockClient((_) async => _json([1, 2])));
+    expect(await gw.getJsonList(_lb1, service: 'listenbrainz'), [1, 2]);
+  });
+}
