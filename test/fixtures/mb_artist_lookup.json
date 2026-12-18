@@ -1,0 +1,28 @@
+{
+  "id": "1a1a1a1a-0000-4000-8000-000000000001",
+  "type": "Group",
+  "name": "Okean Elzy",
+  "country": "UA",
+  "disambiguation": "Ukrainian rock band",
+  "area": {
+    "id": "a0a0a0a0-0000-4000-8000-00000000ua00",
+    "name": "Ukraine",
+    "iso-3166-1-codes": ["UA"]
+  },
+  "begin_area": {
+    "id": "a0a0a0a0-0000-4000-8000-0000000lviv",
+    "name": "Lviv"
+  },
+  "life-span": { "begin": "1994-10-12", "end": null, "ended": false },
+  "tags": [{ "count": 5, "name": "rock" }],
+  "relations": [
+    {
+      "type": "official homepage",
+      "url": { "resource": "https://www.okeanelzy.com/" }
+    },
+    {
+      "type": "wikidata",
+      "url": { "resource": "https://www.wikidata.org/wiki/Q1234567" }
+    }
+  ]
+}

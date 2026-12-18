@@ -1,0 +1,21 @@
+{
+  "id": "a0a0a0a0-0000-4000-8000-0000000lviv",
+  "type": "City",
+  "name": "Lviv",
+  "relations": [
+    {
+      "type": "part of",
+      "direction": "forward",
+      "area": { "id": "a0a0a0a0-0000-4000-8000-000000000xxx", "name": "Some District" }
+    },
+    {
+      "type": "part of",
+      "direction": "backward",
+      "area": {
+        "id": "a0a0a0a0-0000-4000-8000-00000lvivobl",
+        "name": "Lviv Oblast",
+        "iso-3166-2-codes": ["UA-46"]
+      }
+    }
+  ]
+}

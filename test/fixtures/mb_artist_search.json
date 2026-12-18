@@ -1,0 +1,38 @@
+{
+  "created": "2026-12-18T12:00:00.000Z",
+  "count": 2,
+  "offset": 0,
+  "artists": [
+    {
+      "id": "1a1a1a1a-0000-4000-8000-000000000001",
+      "type": "Group",
+      "score": 100,
+      "name": "Okean Elzy",
+      "country": "UA",
+      "area": {
+        "id": "a0a0a0a0-0000-4000-8000-00000000ua00",
+        "type": "Country",
+        "name": "Ukraine",
+        "iso-3166-1-codes": ["UA"]
+      },
+      "begin-area": {
+        "id": "a0a0a0a0-0000-4000-8000-0000000lviv",
+        "type": "City",
+        "name": "Lviv"
+      },
+      "life-span": { "begin": "1994-10-12", "ended": null },
+      "tags": [
+        { "count": 1, "name": "pop rock" },
+        { "count": 5, "name": "rock" }
+      ]
+    },
+    {
+      "id": "1a1a1a1a-0000-4000-8000-000000000002",
+      "type": "Person",
+      "score": 87,
+      "name": "Some Singer",
+      "disambiguation": "",
+      "life-span": { "begin": "1980", "end": "2010", "ended": true }
+    }
+  ]
+}

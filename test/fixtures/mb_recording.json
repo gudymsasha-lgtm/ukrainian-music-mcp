@@ -1,0 +1,10 @@
+{
+  "id": "3c3c3c3c-0000-4000-8000-000000000001",
+  "title": "Obiimy",
+  "releases": [
+    { "id": "r1", "text-representation": { "language": "ukr" } },
+    { "id": "r2", "text-representation": { "language": null } },
+    { "id": "r3" },
+    { "id": "r4", "text-representation": { "language": "ukr" } }
+  ]
+}
