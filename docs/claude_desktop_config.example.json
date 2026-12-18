@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "ukrainian-music": {
+      "command": "C:\\cloud_code\\ukrainian-music-mcp\\ukrainian-music-mcp.exe"
+    }
+  }
+}
