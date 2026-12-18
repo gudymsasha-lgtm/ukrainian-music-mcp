@@ -46,6 +46,7 @@ class FakeMusicBrainz {
       (_) => {'release-count': 0, 'releases': <Object>[]};
   int releaseCalls = 0;
   bool failLookups = false;
+  bool failSearch = false;
 
   late final client = MusicBrainzClient(fakeGateway(_handle));
 
@@ -54,6 +55,7 @@ class FakeMusicBrainz {
       case ['ws', '2', 'artist']:
         final q = req.url.queryParameters['query']!;
         searches.add(q);
+        if (failSearch) return jsonResponse({}, 500);
         return jsonResponse({'artists': onSearch(q)});
       case ['ws', '2', 'artist', final id]:
         if (failLookups) return jsonResponse({}, 500);
