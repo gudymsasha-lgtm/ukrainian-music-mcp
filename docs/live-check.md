@@ -25,3 +25,15 @@ one after another against the real MusicBrainz, ListenBrainz and Wikipedia.
 4. **Answers are bloated.** The seed artist in similar/alternative carries
    every link (60+ for Imagine Dragons); the discography answer is ~79 KB
    with duplicate titles.
+
+## After fixes (same day)
+
+- «Тіна Кароль» → found as "Tina Karol" through the fuzzy fallback.
+- Similar to «ДахаБраха» → Onuka, Okean Elzy, Tanok na Maidani Kongo,
+  Vopli Vidopliasova, Ana Danch, Svitlana Nianio. The NSBM band is gone.
+- Seed and suggestions are compact (no links). The discography merges
+  repeated titles (`versions`): 123 Ukrainian / 111 other / 118 unknown
+  songs from 175 releases. It is still ~68 KB for a big artist — a
+  candidate for a summary mode in v2.
+
+v1 live check: **passed**.
