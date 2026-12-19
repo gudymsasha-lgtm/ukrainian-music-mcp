@@ -132,4 +132,35 @@ void main() {
       expect(result['status'], 'ok');
     });
   });
+
+  group('progress edge cases', () {
+    late List<(double, double, String)> reports;
+    Future<void> record(double p, double t, String m) async =>
+        reports.add((p, t, m));
+
+    setUp(() {
+      reports = [];
+      mb.onSearch =
+          (q) => q.startsWith('artist:') ? [artistJson('a1', 'Seed')] : [];
+      mb.artists['a1'] = artistJson('a1', 'Seed', country: 'UA');
+    });
+
+    test('no progress for an artist without releases (no 0 of 0)', () async {
+      await serviceWith(mb).ukrainianDiscography('Seed', progress: record);
+      expect(reports, isEmpty);
+    });
+
+    test('an empty later page does not repeat the last value', () async {
+      mb.onReleases = (offset) => {
+            'release-count': 150,
+            'releases': [
+              if (offset == 0)
+                for (var i = 0; i < 100; i++)
+                  {'id': 'r$i', 'title': 'r$i', 'media': <Object>[]},
+            ],
+          };
+      await serviceWith(mb).ukrainianDiscography('Seed', progress: record);
+      expect(reports, [(100.0, 150.0, 'Scanned 100 of 150 releases')]);
+    });
+  });
 }

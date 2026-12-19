@@ -225,4 +225,19 @@ void main() {
       expect(result.containsKey('hint'), isFalse);
     });
   });
+
+  test('detail is case- and space-insensitive', () async {
+    mb.onReleases = (_) => {
+          'release-count': 1,
+          'releases': [
+            _release('A', 'ukr', [('rec1', 'Obiimy')]),
+          ],
+        };
+    for (final detail in ['Full', ' full ', 'FULL']) {
+      final result =
+          await serviceWith(mb).ukrainianDiscography('Artist', detail: detail);
+      expect(result.containsKey('hint'), isFalse, reason: detail);
+      expect((result['ukrainian'] as List).first, contains('verdict'));
+    }
+  });
 }

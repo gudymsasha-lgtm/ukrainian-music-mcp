@@ -125,4 +125,38 @@ void main() {
     );
     expect(defaultCacheDirectory({}, isWindows: false), isNull);
   });
+
+  test('write leaves no temp files behind, even when writes overlap', () async {
+    await Future.wait([
+      cache().write(uriA, {'n': 1}),
+      cache().write(uriA, {'n': 2}),
+      cache().write(uriB, {'n': 3}),
+    ]);
+    final names = temp.listSync().map((e) => e.uri.pathSegments.last);
+    expect(names.where((n) => n.endsWith('.tmp')), isEmpty);
+    expect(await cache().read(uriA), anyOf({'n': 1}, {'n': 2}));
+  });
+
+  test('file with invalid UTF-8 is a miss and gets deleted', () async {
+    fileFor(uriA).writeAsBytesSync([0xff, 0xfe, 0x00, 0x7b]);
+    expect(await cache().read(uriA), isNull);
+    expect(fileFor(uriA).existsSync(), isFalse);
+  });
+
+  test('prune removes invalid UTF-8 files', () async {
+    File('${temp.path}${Platform.pathSeparator}bad.json')
+        .writeAsBytesSync([0xff, 0xfe]);
+    expect(await cache().prune(), 1);
+  });
+
+  test('prune removes old temp files and keeps fresh ones', () async {
+    final old = File('${temp.path}${Platform.pathSeparator}x.json.1.a.tmp')
+      ..writeAsStringSync('{')
+      ..setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 2)));
+    final fresh = File('${temp.path}${Platform.pathSeparator}y.json.1.b.tmp')
+      ..writeAsStringSync('{');
+    expect(await cache().prune(), 1);
+    expect(old.existsSync(), isFalse);
+    expect(fresh.existsSync(), isTrue);
+  });
 }

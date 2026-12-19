@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import '../log.dart';
 
@@ -77,7 +78,7 @@ class DiskCache {
       if (!await file.exists()) return null;
       final Object? stored;
       try {
-        stored = jsonDecode(await file.readAsString());
+        stored = jsonDecode(utf8.decode(await file.readAsBytes()));
       } on FormatException {
         await _delete(file);
         return null;
@@ -103,7 +104,10 @@ class DiskCache {
   /// Stores [body] for [uri] atomically (temp file, then rename).
   Future<void> write(Uri uri, Object? body) async {
     final file = _fileFor(uri);
-    final temp = File('${file.path}.tmp');
+    // A unique temp name per process and call, so two servers sharing the
+    // folder never write into the same temp file.
+    final suffix = _random.nextInt(1 << 32).toRadixString(16);
+    final temp = File('${file.path}.$pid.$suffix.tmp');
     try {
       await dir.create(recursive: true);
       await temp.writeAsString(
@@ -131,7 +135,13 @@ class DiskCache {
     try {
       if (!await dir.exists()) return 0;
       await for (final entity in dir.list()) {
-        if (entity is! File || !entity.path.endsWith('.json')) continue;
+        if (entity is! File) continue;
+        if (entity.path.endsWith('.tmp')) {
+          // Left over from a crash between write and rename.
+          if (await _isOldTemp(entity) && await _delete(entity)) removed++;
+          continue;
+        }
+        if (!entity.path.endsWith('.json')) continue;
         if (await _isStale(entity) && await _delete(entity)) removed++;
       }
     } on FileSystemException catch (e) {
@@ -140,9 +150,22 @@ class DiskCache {
     return removed;
   }
 
+  static final _random = Random();
+
+  /// Temp files older than this are left-overs and get pruned.
+  static const tempMaxAge = Duration(hours: 1);
+
+  Future<bool> _isOldTemp(File file) async {
+    try {
+      return DateTime.now().difference(await file.lastModified()) > tempMaxAge;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   Future<bool> _isStale(File file) async {
     try {
-      final stored = jsonDecode(await file.readAsString());
+      final stored = jsonDecode(utf8.decode(await file.readAsBytes()));
       if (stored is! Map) return true;
       final fetchedAt = DateTime.tryParse('${stored['fetched_at']}');
       return fetchedAt == null || _now().difference(fetchedAt) >= ttl;

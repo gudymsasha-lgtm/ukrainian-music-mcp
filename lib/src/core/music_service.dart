@@ -299,14 +299,16 @@ class MusicService {
           if (release.language != null) langs.add(release.language!);
         }
       }
-      final cap = total < maxReleases ? total : maxReleases;
-      await _report(
-        progress,
-        scanned.toDouble(),
-        cap.toDouble(),
-        'Scanned $scanned of $cap releases',
-      );
       if (page.releases.isEmpty) break;
+      final cap = total < maxReleases ? total : maxReleases;
+      if (cap > 0) {
+        await _report(
+          progress,
+          scanned.toDouble(),
+          cap.toDouble(),
+          'Scanned $scanned of $cap releases',
+        );
+      }
       // MusicBrainz may return fewer than asked; advance by what came back.
       offset += page.releases.length;
     } while (offset < total && scanned < maxReleases);
@@ -345,7 +347,7 @@ class MusicService {
           (a, b) => (a['title'] as String).compareTo(b['title'] as String));
     }
 
-    if (detail == 'full') {
+    if (detail.trim().toLowerCase() == 'full') {
       return {
         'status': 'ok',
         'artist': artist.toSummaryJson(),

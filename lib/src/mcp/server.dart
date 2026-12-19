@@ -257,8 +257,9 @@ McpServer buildServer(MusicService service) {
       properties: {
         'artist': _artistArg,
         'detail': JsonSchema.string(
-          description: 'summary (default): counts and the first 30 Ukrainian '
-              'songs; full: every song with its language verdict.',
+          description: 'One of "summary" (default): counts and the first 30 '
+              'Ukrainian songs; or "full": every song with its language '
+              'verdict.',
         ),
       },
       required: ['artist'],
