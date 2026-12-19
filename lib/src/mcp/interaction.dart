@@ -3,14 +3,21 @@
 library;
 
 import 'package:mcp_dart/mcp_dart.dart'
-    show ElicitRequest, ElicitResult, RequestHandlerExtra;
+    show ClientCapabilities, ElicitRequest, ElicitResult;
 
 import '../core/hooks.dart';
 import '../log.dart';
 import '../models/models.dart';
 
 const kNoneOfThese = 'none';
-const kElicitTimeout = Duration(minutes: 2);
+
+/// How long the protocol waits for the user's answer: under the ~60 s most
+/// clients allow a tool call, so the candidate list still arrives in time.
+const kElicitTimeout = Duration(seconds: 50);
+
+/// Outer guard, a little longer so the protocol timeout fires first and the
+/// client's form gets cancelled properly.
+const kElicitGuard = Duration(seconds: 55);
 const _maxChoices = 5;
 
 /// `Name — disambiguation, country, year`, skipping empty parts.
@@ -22,7 +29,12 @@ String candidateLabel(Artist a) {
       .whereType<String>()
       .where((s) => s.isNotEmpty)
       .toList();
-  return details.isEmpty ? a.name : '${a.name} — ${details.join(', ')}';
+  if (details.isEmpty) {
+    // Without details several candidates would look identical in the form.
+    final shortId = a.mbid.length > 8 ? a.mbid.substring(0, 8) : a.mbid;
+    return '${a.name} ($shortId)';
+  }
+  return '${a.name} — ${details.join(', ')}';
 }
 
 /// The `elicitation/create` params as JSON: one required single-select
@@ -66,9 +78,14 @@ ArtistChoice choiceFromElicitResult(ElicitResult result) {
   return const NoAnswer();
 }
 
-/// Whether the client said it can show elicitation forms.
-bool supportsElicitation(RequestHandlerExtra extra) =>
-    extra.clientCapabilities?.elicitation != null;
+/// Whether the client can show elicitation forms. Stateless clients send
+/// their capabilities with each request ([fromRequest]); most clients declare
+/// them once, at `initialize` ([fromInitialize]).
+bool supportsElicitation(
+  ClientCapabilities? fromRequest,
+  ClientCapabilities? fromInitialize,
+) =>
+    (fromRequest ?? fromInitialize)?.elicitation?.supportsForm ?? false;
 
 /// A [ChooseArtist] that asks through [elicit], or null when the client
 /// cannot show forms. Errors and timeouts become [NoAnswer].
@@ -76,7 +93,7 @@ ChooseArtist? chooserFor({
   required bool clientSupportsElicitation,
   required String query,
   required Future<ElicitResult> Function(ElicitRequest request) elicit,
-  Duration timeout = kElicitTimeout,
+  Duration timeout = kElicitGuard,
 }) {
   if (!clientSupportsElicitation) return null;
   return (candidates) async {

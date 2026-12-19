@@ -36,8 +36,8 @@ hint. Pass `detail: "full"` for every song with its language verdict.
 
 When a name matches several artists (there are many bands called «Сонце»),
 the server asks you to pick one in a small form — if your client supports
-MCP elicitation (VS Code, Cursor, Claude Code). If it does not, if you
-decline, or if there is no answer within 2 minutes, the tool returns the
+MCP elicitation forms. If it does not, if you decline, or if there is no
+answer within 50 seconds, the tool returns the
 candidates instead and the assistant can ask you in chat.
 
 ### Progress

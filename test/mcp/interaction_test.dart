@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:mcp_dart/mcp_dart.dart' show ElicitRequest, ElicitResult;
+import 'package:mcp_dart/mcp_dart.dart'
+    show ClientCapabilities, ElicitRequest, ElicitResult;
 import 'package:test/test.dart';
 import 'package:ukr_music_mcp/src/core/hooks.dart';
 import 'package:ukr_music_mcp/src/mcp/interaction.dart';
@@ -24,7 +25,11 @@ ElicitResult _result(String action, [Map<String, dynamic>? content]) =>
 void main() {
   test('candidateLabel joins non-empty parts', () {
     expect(candidateLabel(_s1), 'Sonce — Kyiv band, UA, 2005');
-    expect(candidateLabel(_s2), 'Sonce');
+    expect(candidateLabel(_s2), 'Sonce (s2)');
+    expect(
+      candidateLabel(const Artist(mbid: '1a1a1a1a-0000-4000', name: 'X')),
+      'X (1a1a1a1a)',
+    );
   });
 
   test('artistElicitJson offers candidate ids and none', () {
@@ -38,7 +43,7 @@ void main() {
     final options = (field['oneOf'] as List).cast<Map>();
     expect(options.map((o) => o['const']), ['s1', 's2', 'none']);
     expect(options.map((o) => o['title']),
-        ['Sonce — Kyiv band, UA, 2005', 'Sonce', 'None of these']);
+        ['Sonce — Kyiv band, UA, 2005', 'Sonce (s2)', 'None of these']);
     expect(field.containsKey('enum'), isFalse);
   });
 
@@ -130,5 +135,21 @@ void main() {
     )!;
     await report(1, 4, 'Found Seed');
     expect(sent, [(1.0, 4.0, 'Found Seed')]);
+  });
+
+  test('supportsElicitation reads initialize capabilities too', () {
+    final withForms =
+        ClientCapabilities.fromJson({'elicitation': <String, dynamic>{}});
+    final without = ClientCapabilities.fromJson(<String, dynamic>{});
+    expect(supportsElicitation(null, null), isFalse);
+    expect(
+        supportsElicitation(null, withForms), isTrue); // declared at initialize
+    expect(supportsElicitation(withForms, null), isTrue); // stateless request
+    expect(supportsElicitation(null, without), isFalse);
+  });
+
+  test('chooser default guard is longer than the protocol timeout', () {
+    expect(kElicitGuard > kElicitTimeout, isTrue);
+    expect(kElicitTimeout < const Duration(seconds: 60), isTrue);
   });
 }

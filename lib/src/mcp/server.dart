@@ -114,7 +114,10 @@ ChooseArtist? _chooser(
   String query,
 ) =>
     chooserFor(
-      clientSupportsElicitation: supportsElicitation(extra),
+      clientSupportsElicitation: supportsElicitation(
+        extra.clientCapabilities,
+        server.server.getClientCapabilities(),
+      ),
       query: query,
       elicit: (request) => server.elicitInput(
         request,
