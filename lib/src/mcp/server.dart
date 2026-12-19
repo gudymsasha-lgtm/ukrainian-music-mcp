@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:mcp_dart/mcp_dart.dart';
 
+import '../core/hooks.dart';
 import '../core/music_service.dart' show MusicService;
 import '../http/http_gateway.dart' show UpstreamException;
 import '../log.dart' as logger;
+import 'interaction.dart';
 import 'prompts.dart';
 import 'resources.dart';
 
@@ -105,6 +107,28 @@ final _limitArg = JsonSchema.integer(
   description: 'Maximum number of artists to return (1-25, default 10).',
 );
 
+/// Asks the user through [server] when [extra]'s client can show forms.
+ChooseArtist? _chooser(
+  McpServer server,
+  RequestHandlerExtra extra,
+  String query,
+) =>
+    chooserFor(
+      clientSupportsElicitation: supportsElicitation(extra),
+      query: query,
+      elicit: (request) => server.elicitInput(
+        request,
+        const RequestOptions(timeout: kElicitTimeout),
+      ),
+    );
+
+/// Progress notifications when the request carried a progress token.
+ReportProgress? _progress(RequestHandlerExtra extra) => progressFor(
+      progressToken: extra.meta?['progressToken'],
+      send: (progress, {total, message}) =>
+          extra.sendProgress(progress, total: total, message: message),
+    );
+
 /// Builds the MCP server with all tools, resources and prompts.
 McpServer buildServer(MusicService service) {
   final server = McpServer(
@@ -166,8 +190,13 @@ McpServer buildServer(MusicService service) {
     ),
     outputSchema: _outputSchema,
     annotations: _annotations,
-    callback: (args, extra) =>
-        runTool(() => service.artistProfile(_requiredString(args, 'artist'))),
+    callback: (args, extra) => runTool(() {
+      final artist = _requiredString(args, 'artist');
+      return service.artistProfile(
+        artist,
+        choose: _chooser(server, extra, artist),
+      );
+    }),
   );
 
   server.registerTool(
@@ -181,12 +210,15 @@ McpServer buildServer(MusicService service) {
     ),
     outputSchema: _outputSchema,
     annotations: _annotations,
-    callback: (args, extra) => runTool(
-      () => service.similarUkrainianArtists(
-        _requiredString(args, 'artist'),
+    callback: (args, extra) => runTool(() {
+      final artist = _requiredString(args, 'artist');
+      return service.similarUkrainianArtists(
+        artist,
         limit: _int(args, 'limit') ?? 10,
-      ),
-    ),
+        choose: _chooser(server, extra, artist),
+        progress: _progress(extra),
+      );
+    }),
   );
 
   server.registerTool(
@@ -230,12 +262,15 @@ McpServer buildServer(MusicService service) {
     ),
     outputSchema: _outputSchema,
     annotations: _annotations,
-    callback: (args, extra) => runTool(
-      () => service.ukrainianDiscography(
-        _requiredString(args, 'artist'),
+    callback: (args, extra) => runTool(() {
+      final artist = _requiredString(args, 'artist');
+      return service.ukrainianDiscography(
+        artist,
         detail: _string(args, 'detail') ?? 'summary',
-      ),
-    ),
+        choose: _chooser(server, extra, artist),
+        progress: _progress(extra),
+      );
+    }),
   );
 
   server.registerTool(
@@ -255,12 +290,15 @@ McpServer buildServer(MusicService service) {
     ),
     outputSchema: _outputSchema,
     annotations: _annotations,
-    callback: (args, extra) => runTool(
-      () => service.ukrainianAlternative(
-        _requiredString(args, 'artist'),
+    callback: (args, extra) => runTool(() {
+      final artist = _requiredString(args, 'artist');
+      return service.ukrainianAlternative(
+        artist,
         limit: _int(args, 'limit') ?? 10,
-      ),
-    ),
+        choose: _chooser(server, extra, artist),
+        progress: _progress(extra),
+      );
+    }),
   );
 
   registerResources(server, service);
