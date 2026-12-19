@@ -2,7 +2,7 @@ name: ukr_music_mcp
 description: >-
   MCP server for Ukrainian music: find Ukrainian artists, detect song
   language, suggest Ukrainian alternatives.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/gudymsasha-lgtm/ukrainian-music-mcp
 publish_to: none
 

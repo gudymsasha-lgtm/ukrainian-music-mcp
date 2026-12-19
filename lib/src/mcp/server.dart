@@ -11,7 +11,7 @@ import 'prompts.dart';
 import 'resources.dart';
 
 const kServerName = 'ukrainian-music-mcp';
-const kServerVersion = '0.1.0';
+const kServerVersion = '0.2.0';
 
 /// Names of the six tools, in registration order.
 const kToolNames = [

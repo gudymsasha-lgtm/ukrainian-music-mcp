@@ -7,7 +7,7 @@ import '../log.dart';
 import 'disk_cache.dart';
 
 const kUserAgent =
-    'ukrainian-music-mcp/0.1.0 ( https://github.com/gudymsasha-lgtm/ukrainian-music-mcp )';
+    'ukrainian-music-mcp/0.2.0 ( https://github.com/gudymsasha-lgtm/ukrainian-music-mcp )';
 
 /// An upstream service (MusicBrainz, ListenBrainz, Wikipedia...) failed.
 class UpstreamException implements Exception {

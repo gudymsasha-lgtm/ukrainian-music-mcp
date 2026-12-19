@@ -28,6 +28,39 @@ anyone who wants more Ukrainian music in their life.
 Every tool returns structured JSON with a `status` (`ok`, `ambiguous`,
 `not_found`) and the `sources` the data came from. All tools are read-only.
 
+`get_ukrainian_discography` answers with a **summary** by default: counts of
+Ukrainian / other / unknown songs and the first 30 Ukrainian titles, plus a
+hint. Pass `detail: "full"` for every song with its language verdict.
+
+### Picks the right artist (elicitation)
+
+When a name matches several artists (there are many bands called «Сонце»),
+the server asks you to pick one in a small form — if your client supports
+MCP elicitation (VS Code, Cursor, Claude Code). If it does not, if you
+decline, or if there is no answer within 2 minutes, the tool returns the
+candidates instead and the assistant can ask you in chat.
+
+### Progress
+
+Long operations report progress when the client asks for it: the
+discography after every page of releases ("Scanned 100 of 175 releases"),
+similar artists and alternatives in four stages.
+
+### Disk cache
+
+Answers from MusicBrainz, ListenBrainz and Wikipedia are kept for **7 days**
+on disk, so a restarted server answers repeated questions instantly and
+MusicBrainz's one-request-per-second limit is rarely hit.
+
+| OS | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\ukrainian-music-mcp\cache` |
+| macOS / Linux | `$XDG_CACHE_HOME/ukrainian-music-mcp` or `~/.cache/ukrainian-music-mcp` |
+
+Set `UKR_MUSIC_MCP_CACHE_DIR` to use another folder, or
+`UKR_MUSIC_MCP_NO_DISK_CACHE=1` to switch it off. Old entries are removed at
+start-up; a broken or unwritable cache never breaks a request.
+
 ### Resources
 
 - `ukrmusic://genres` — genre tags that work well for searching.
@@ -143,11 +176,12 @@ dart test
 
 ## Roadmap
 
-- **v2:** ask the client's AI to double-check song language when the rules say
-  `unknown` (sampling); ask the user to pick when a name is ambiguous
-  (elicitation); progress for long operations; disk cache; online version over
-  Streamable HTTP; more tools (top songs, playlists, new releases, Eurovision).
-- **v3:** MCP Apps — playlist cards with cover art right in the chat.
+- **v0.2 (done):** elicitation, progress, disk cache, discography summary.
+  Sampling was dropped: it is deprecated in MCP 2026-07-28 and only one
+  client supports it.
+- **Next:** online version over Streamable HTTP; more tools (top songs,
+  playlists, new releases, Eurovision).
+- **Later:** MCP Apps — playlist cards with cover art right in the chat.
 
 ## License
 
