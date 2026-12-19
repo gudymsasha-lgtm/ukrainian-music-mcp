@@ -37,3 +37,20 @@ one after another against the real MusicBrainz, ListenBrainz and Wikipedia.
   candidate for a summary mode in v2.
 
 v1 live check: **passed**.
+
+# Live check — v0.2.0 (2026-12-19)
+
+| Check | Result |
+|---|---|
+| Discography «Тіна Кароль», default summary | counts 123 / 111 / 118, first 30 titles, hint; ~2.5 KB instead of ~68 KB; 11 s cold |
+| Same call after a full restart of Claude Desktop | **0.7 s** — served from the disk cache |
+| Ambiguous name «Nirvana» | `ambiguous` with 3 candidates (US grunge, UK 60s, French 70s). This client shows no forms, so the fallback was used as designed |
+
+Found during the check: the candidate list still carried every tag (up to
+50). Fixed: candidates now use the compact summary (≤ 8 tags, no links).
+
+Not checked live: the elicitation form itself (needs a client that shows
+MCP elicitation forms) and progress notifications (the client did not ask
+for progress).
+
+v0.2.0 live check: **passed**.
