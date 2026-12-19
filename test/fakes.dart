@@ -97,6 +97,9 @@ class FakeCheck extends UkrainianCheck {
   @override
   Future<bool> isUkrainian(Artist artist) async =>
       ukrainian.contains(artist.mbid);
+
+  @override
+  bool isUkrainianFast(Artist artist) => ukrainian.contains(artist.mbid);
 }
 
 class FakeListenBrainz extends ListenBrainzClient {

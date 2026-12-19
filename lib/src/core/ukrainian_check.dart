@@ -16,6 +16,18 @@ class UkrainianCheck {
 
   static const _maxDepth = 4;
 
+  /// Ukrainian judging only by what the artist record already holds
+  /// (country and area codes): no requests. Used where many candidates are
+  /// checked, to stay within MusicBrainz's 1 request per second.
+  bool isUkrainianFast(Artist artist) {
+    if (artist.country == 'UA') return true;
+    return [artist.area, artist.beginArea].whereType<AreaRef>().any(
+          (r) =>
+              r.iso31661Codes.contains('UA') ||
+              _hasUaSubdivision(r.iso31662Codes),
+        );
+  }
+
   Future<bool> isUkrainian(Artist artist) async {
     if (artist.country == 'UA') return true;
     final refs = [artist.area, artist.beginArea].whereType<AreaRef>().toList();

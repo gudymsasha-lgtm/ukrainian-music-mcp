@@ -34,6 +34,7 @@ class HttpGateway {
     this.cacheTtl = const Duration(hours: 24),
     this.retryDelay = const Duration(seconds: 2),
     this.requestTimeout = const Duration(seconds: 15),
+    this.maxBusyRetries = 3,
     this.userAgent = kUserAgent,
     DateTime Function()? now,
   })  : _inner = inner ?? http.Client(),
@@ -46,6 +47,10 @@ class HttpGateway {
 
   /// A request that takes longer than this counts as a network error.
   final Duration requestTimeout;
+
+  /// How many times a 503/429 ("busy") answer is retried, waiting
+  /// retryDelay, then twice, then four times as long.
+  final int maxBusyRetries;
   final String userAgent;
   final DateTime Function() _now;
 
@@ -94,9 +99,11 @@ class HttpGateway {
         throw UpstreamException(service, null, e.toString());
       }
       final status = response.statusCode;
-      if ((status == 503 || status == 429) && attempt == 1) {
-        log('$service returned $status, retrying once');
-        await Future<void>.delayed(retryDelay);
+      if ((status == 503 || status == 429) && attempt <= maxBusyRetries) {
+        final wait = _busyDelay(response, attempt);
+        log('$service returned $status, retry $attempt of $maxBusyRetries '
+            'in ${wait.inMilliseconds} ms');
+        await Future<void>.delayed(wait);
         continue;
       }
       if (status < 200 || status >= 300) {
@@ -111,6 +118,16 @@ class HttpGateway {
       _cache[uri] = (at: _now(), body: decoded);
       return decoded;
     }
+  }
+
+  /// Retry-After (seconds, at most 10) when the server sends it, otherwise
+  /// exponential backoff from [retryDelay].
+  Duration _busyDelay(http.Response response, int attempt) {
+    final retryAfter = int.tryParse(response.headers['retry-after'] ?? '');
+    if (retryAfter != null && retryAfter > 0) {
+      return Duration(seconds: retryAfter.clamp(1, 10));
+    }
+    return retryDelay * (1 << (attempt - 1));
   }
 
   Duration? _intervalFor(String host) {

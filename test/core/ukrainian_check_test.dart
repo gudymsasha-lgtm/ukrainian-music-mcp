@@ -169,4 +169,32 @@ void main() {
     final a = artist(beginArea: const AreaRef(mbid: 'missing', name: '?'));
     expect(await check.isUkrainian(a), isFalse);
   });
+
+  test('fast check uses country and codes only, never looks up', () {
+    expect(check.isUkrainianFast(artist(country: 'UA')), isTrue);
+    expect(
+      check.isUkrainianFast(
+        artist(
+            area: const AreaRef(
+                mbid: 'k', name: 'Kyiv', iso31662Codes: ['UA-30'])),
+      ),
+      isTrue,
+    );
+    expect(
+      check.isUkrainianFast(
+        artist(
+            area: const AreaRef(
+                mbid: 'u', name: 'Ukraine', iso31661Codes: ['UA'])),
+      ),
+      isTrue,
+    );
+    // A bare city reference is not enough without a lookup.
+    expect(
+      check.isUkrainianFast(
+        artist(beginArea: const AreaRef(mbid: 'lviv', name: 'Lviv')),
+      ),
+      isFalse,
+    );
+    expect(lookups, isEmpty);
+  });
 }

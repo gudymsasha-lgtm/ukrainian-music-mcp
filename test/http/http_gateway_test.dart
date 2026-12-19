@@ -88,7 +88,7 @@ void main() {
     expect(result, {'ok': true});
   });
 
-  test('throws UpstreamException after second 503', () async {
+  test('throws UpstreamException when still busy after all retries', () async {
     final gw = HttpGateway(
       inner: MockClient((_) async => _json({}, 503)),
       retryDelay: Duration.zero,
@@ -155,5 +155,64 @@ void main() {
       ),
     );
     expect(calls, 2);
+  });
+
+  test('retries a busy server up to three times', () async {
+    final statuses = [503, 429, 503, 200];
+    var calls = 0;
+    final gw = HttpGateway(
+      inner: MockClient((_) async {
+        calls++;
+        return _json({'ok': true}, statuses.removeAt(0));
+      }),
+      retryDelay: Duration.zero,
+      minIntervalByHost: const {},
+    );
+    expect(await gw.getJson(_mb1, service: 'musicbrainz'), {'ok': true});
+    expect(calls, 4);
+  });
+
+  test('gives up after the fourth busy answer', () async {
+    var calls = 0;
+    final gw = HttpGateway(
+      inner: MockClient((_) async {
+        calls++;
+        return _json({}, 503);
+      }),
+      retryDelay: Duration.zero,
+      minIntervalByHost: const {},
+    );
+    await expectLater(
+      gw.getJson(_mb1, service: 'musicbrainz'),
+      throwsA(isA<UpstreamException>()),
+    );
+    expect(calls, 4);
+  });
+
+  test('backs off exponentially between busy retries', () async {
+    final statuses = [503, 503, 200];
+    final gw = HttpGateway(
+      inner: MockClient((_) async => _json({}, statuses.removeAt(0))),
+      retryDelay: const Duration(milliseconds: 100),
+      minIntervalByHost: const {},
+    );
+    final watch = Stopwatch()..start();
+    await gw.getJson(_mb1, service: 'musicbrainz');
+    expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(300)); // 100 + 200
+  });
+
+  test('honours Retry-After on a busy answer', () async {
+    final responses = [
+      http.Response('{}', 503, headers: {'retry-after': '1'}),
+      _json({'ok': true}),
+    ];
+    final gw = HttpGateway(
+      inner: MockClient((_) async => responses.removeAt(0)),
+      retryDelay: Duration.zero,
+      minIntervalByHost: const {},
+    );
+    final watch = Stopwatch()..start();
+    await gw.getJson(_mb1, service: 'musicbrainz');
+    expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(1000));
   });
 }

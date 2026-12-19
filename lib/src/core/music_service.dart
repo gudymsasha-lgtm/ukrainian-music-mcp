@@ -158,7 +158,7 @@ class MusicService {
         }
         final candidate = byId[id];
         if (candidate == null || !seen.add(id)) continue;
-        if (await _check.isUkrainian(candidate)) {
+        if (_check.isUkrainianFast(candidate)) {
           found.add({...candidate.toJson(), 'basis': 'listenbrainz'});
         }
       }
