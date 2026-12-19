@@ -433,7 +433,7 @@ class MusicService {
         Ambiguous(:final candidates) => {
             'status': 'ambiguous',
             'query': query,
-            'candidates': [for (final a in candidates) a.toJson()],
+            'candidates': [for (final a in candidates) a.toSummaryJson()],
             'sources': _sources([kMusicBrainzSource]),
           },
         _ => {

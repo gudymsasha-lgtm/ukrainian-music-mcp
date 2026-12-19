@@ -113,4 +113,17 @@ void main() {
     final result = await serviceWith(mb).searchUkrainianArtists(genre: 'metal');
     expect((result['artists'] as List).map((a) => (a as Map)['mbid']), ['ok']);
   });
+
+  test('ambiguous candidates are compact (at most 8 tags, no links)', () async {
+    mb.onSearch = (_) => [
+          artistJson('s1', 'Sonce',
+              tags: [for (var i = 0; i < 20; i++) 't$i'], wikidata: 'Q1'),
+          artistJson('s2', 'Sonce'),
+        ];
+    final result = await serviceWith(mb).artistProfile('Sonce');
+    final first = (result['candidates'] as List).first as Map;
+    expect(first['tags'] as List, hasLength(8));
+    expect(first.containsKey('links'), isFalse);
+    expect(first.containsKey('area'), isFalse);
+  });
 }
