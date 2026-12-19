@@ -2,3 +2,4 @@
 build/
 *.exe
 .superpowers/
+docs/demo.mp4*
