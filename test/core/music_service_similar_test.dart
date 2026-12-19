@@ -149,4 +149,38 @@ void main() {
     expect(mb.searches.where((q) => q.contains('tag:')), isEmpty);
     expect(result['note'], 'not enough data for this artist');
   });
+
+  test('never suggests artists with hate-music tags', () async {
+    mb.artists['badlb'] =
+        artistJson('badlb', 'Bad LB', country: 'UA', tags: ['nsbm']);
+    mb.onSearch = (q) => q.startsWith('artist:')
+        ? [artistJson('seed', 'Seed')]
+        : [
+            artistJson('bad', 'Bad',
+                country: 'UA',
+                tags: ['black metal', 'national socialist black metal']),
+            artistJson('t1', 'Tag Band', country: 'UA'),
+          ];
+    final result = await serviceWith(
+      mb,
+      ukrainian: {'badlb', 't1', 'bad'},
+      similar: [_similar('badlb')],
+    ).similarUkrainianArtists('Seed');
+    expect(ids(result), ['t1']);
+  });
+
+  test('seed and suggestions are compact (no links, no areas)', () async {
+    mb.artists['seed'] = artistJson('seed', 'Seed',
+        tags: ['rock', 'indie', 'pop', 'jazz'], wikidata: 'Q1');
+    final result =
+        await serviceWith(mb, ukrainian: {'ua1'}, similar: [_similar('ua1')])
+            .similarUkrainianArtists('Seed');
+    final seed = result['seed'] as Map;
+    expect(seed['name'], 'Seed');
+    expect(seed.containsKey('links'), isFalse);
+    for (final a in result['artists'] as List) {
+      expect((a as Map).containsKey('links'), isFalse);
+      expect(a.containsKey('area'), isFalse);
+    }
+  });
 }

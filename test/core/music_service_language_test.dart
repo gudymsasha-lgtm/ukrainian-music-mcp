@@ -139,4 +139,20 @@ void main() {
     expect(result['truncated'], isFalse);
     expect(result['ukrainian'] as List, hasLength(150));
   });
+
+  test('merges songs with the same title in a bucket and counts versions',
+      () async {
+    mb.onReleases = (_) => {
+          'release-count': 2,
+          'releases': [
+            _release('A', 'ukr', [('rec1', 'Obiimy')]),
+            _release('B', 'ukr', [('rec2', 'obiimy '), ('rec3', 'Other')]),
+          ],
+        };
+    final result = await serviceWith(mb).ukrainianDiscography('Artist');
+    final songs = (result['ukrainian'] as List).cast<Map>();
+    expect(songs.map((s) => s['title']), ['Obiimy', 'Other']);
+    expect(songs.first['versions'], 2);
+    expect((result['artist'] as Map).containsKey('links'), isFalse);
+  });
 }

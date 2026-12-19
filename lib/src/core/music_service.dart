@@ -74,6 +74,7 @@ class MusicService {
     final artists = <Artist>[];
     for (final a in hits) {
       if (artists.length >= max) break;
+      if (a.isBlocked) continue;
       if (cityName != null && !await _check.isUkrainian(a)) continue;
       artists.add(a);
     }
@@ -157,9 +158,11 @@ class MusicService {
           break;
         }
         final candidate = byId[id];
-        if (candidate == null || !seen.add(id)) continue;
+        if (candidate == null || candidate.isBlocked || !seen.add(id)) {
+          continue;
+        }
         if (_check.isUkrainianFast(candidate)) {
-          found.add({...candidate.toJson(), 'basis': 'listenbrainz'});
+          found.add({...candidate.toSummaryJson(), 'basis': 'listenbrainz'});
         }
       }
     }
@@ -174,8 +177,8 @@ class MusicService {
             await mb.searchArtists('country:UA AND tag:($tags)', limit: 25);
         for (final a in hits) {
           if (found.length >= max) break;
-          if (!seen.add(a.mbid)) continue;
-          found.add({...a.toJson(), 'basis': 'tags'});
+          if (a.isBlocked || !seen.add(a.mbid)) continue;
+          found.add({...a.toSummaryJson(), 'basis': 'tags'});
         }
       } on UpstreamException {
         if (found.isEmpty) rethrow;
@@ -184,7 +187,7 @@ class MusicService {
 
     return {
       'status': 'ok',
-      'seed': seed.toJson(),
+      'seed': seed.toSummaryJson(),
       'artists': found,
       if (timedOut)
         'note': 'partial results: time limit reached'
@@ -278,6 +281,7 @@ class MusicService {
       'other': [],
       'unknown': [],
     };
+    final byTitle = <String, Json>{};
     for (final entry in titles.entries) {
       final verdict = detectFromReleases(entry.value, languages[entry.key]!);
       final bucket = switch (verdict.language) {
@@ -285,11 +289,21 @@ class MusicService {
         SongLanguage.unknown => 'unknown',
         SongLanguage.russian || SongLanguage.other => 'other',
       };
-      buckets[bucket]!.add({
+      // Same song on several releases or as several recordings: one entry.
+      final key = '$bucket|${entry.value.trim().toLowerCase()}';
+      final existing = byTitle[key];
+      if (existing != null) {
+        existing['versions'] = (existing['versions'] as int) + 1;
+        continue;
+      }
+      final song = <String, Object?>{
         'recording_mbid': entry.key,
         'title': entry.value,
+        'versions': 1,
         'verdict': verdict.toJson(),
-      });
+      };
+      byTitle[key] = song;
+      buckets[bucket]!.add(song);
     }
     for (final list in buckets.values) {
       list.sort(
@@ -298,7 +312,7 @@ class MusicService {
 
     return {
       'status': 'ok',
-      'artist': artist.toJson(),
+      'artist': artist.toSummaryJson(),
       ...buckets,
       'releases_scanned': scanned,
       'truncated': scanned < total,

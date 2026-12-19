@@ -42,10 +42,16 @@ class ArtistResolver {
     }
 
     final quoted = luceneQuote(input);
-    final hits = await _mb.searchArtists(
+    var hits = await _mb.searchArtists(
       'artist:$quoted OR alias:$quoted',
       limit: 5,
     );
+    if (hits.isEmpty) {
+      // No exact phrase (e.g. «Тіна Кароль» is stored as "Tina Karol" with
+      // a Russian-spelled alias): try a fuzzy search on each word.
+      final fuzzy = fuzzyQuery(input);
+      if (fuzzy != null) hits = await _mb.searchArtists(fuzzy, limit: 5);
+    }
     if (hits.isEmpty) return const NotFound();
 
     final lower = input.toLowerCase();
@@ -53,5 +59,19 @@ class ArtistResolver {
     if (exact.length > 1) return Ambiguous(exact.take(5).toList());
     final chosen = exact.isNotEmpty ? exact.single : hits.first;
     return Found(await _mb.getArtist(chosen.mbid));
+  }
+
+  /// `artist:(Тіна~ AND Кароль~) OR alias:(...)`: words of 3+ letters may
+  /// differ by up to two characters. Null when nothing usable is left.
+  static String? fuzzyQuery(String input) {
+    final words = input
+        .split(RegExp(r'\s+'))
+        .map((w) => w.replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), ''))
+        .where((w) => w.isNotEmpty)
+        .map((w) => w.length >= 3 ? '$w~' : w)
+        .toList();
+    if (words.isEmpty) return null;
+    final terms = words.join(' AND ');
+    return 'artist:($terms) OR alias:($terms)';
   }
 }

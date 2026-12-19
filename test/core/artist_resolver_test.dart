@@ -64,4 +64,28 @@ void main() {
     expect(await resolver.resolve('   '), isA<NotFound>());
     expect(mb.searches, isEmpty);
   });
+
+  test('falls back to fuzzy search when the exact phrase finds nothing',
+      () async {
+    mb.onSearch =
+        (q) => q.contains('~') ? [artistJson('tk', 'Tina Karol')] : [];
+    mb.artists['tk'] = artistJson('tk', 'Tina Karol', country: 'UA');
+    final r = await resolver.resolve('Тіна Кароль');
+    expect(mb.searches, [
+      'artist:"Тіна Кароль" OR alias:"Тіна Кароль"',
+      'artist:(Тіна~ AND Кароль~) OR alias:(Тіна~ AND Кароль~)',
+    ]);
+    expect(r, isA<Found>().having((f) => f.artist.name, 'name', 'Tina Karol'));
+  });
+
+  test('fuzzy query keeps short words exact and drops symbols', () {
+    expect(ArtistResolver.fuzzyQuery('DJ «Pasha»!'),
+        'artist:(DJ AND Pasha~) OR alias:(DJ AND Pasha~)');
+    expect(ArtistResolver.fuzzyQuery('!!!'), isNull);
+  });
+
+  test('NotFound when fuzzy search finds nothing too', () async {
+    expect(await resolver.resolve('Zzzz Qqqq'), isA<NotFound>());
+    expect(mb.searches, hasLength(2));
+  });
 }

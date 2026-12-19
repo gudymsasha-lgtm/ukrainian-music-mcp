@@ -7,6 +7,19 @@ List<String> _strings(Object? value) =>
 Map<String, dynamic>? _map(Object? value) =>
     value is Map<String, dynamic> ? value : null;
 
+/// Whether a tag marks hate music (neo-Nazi / white-power scenes).
+/// Artists with such tags are never recommended or listed.
+bool isBlockedTag(String tag) {
+  final t = tag.toLowerCase().trim();
+  if (t == 'nsbm' || t == 'rac') return true;
+  if (t.contains('national socialist') ||
+      t.contains('white power') ||
+      t.contains('rock against communism')) {
+    return true;
+  }
+  return t.contains('nazi') && !t.contains('anti');
+}
+
 /// Where a piece of data came from, with its license.
 class Source {
   const Source({required this.name, required this.url, required this.license});
@@ -202,6 +215,22 @@ class Artist {
 
   /// Search relevance (0 for lookups).
   final int score;
+
+  /// True when any tag marks hate music; see [isBlockedTag].
+  bool get isBlocked => tags.any(isBlockedTag);
+
+  /// Short form for lists: no links, members or areas, at most 8 tags.
+  Map<String, Object?> toSummaryJson() => {
+        'mbid': mbid,
+        'name': name,
+        if (disambiguation != null) 'disambiguation': disambiguation,
+        'type': type,
+        'country': country,
+        'begin': begin,
+        'ended': ended,
+        'tags': tags.take(8).toList(),
+        'musicbrainz_url': 'https://musicbrainz.org/artist/$mbid',
+      };
 
   Map<String, Object?> toJson() => {
         'mbid': mbid,

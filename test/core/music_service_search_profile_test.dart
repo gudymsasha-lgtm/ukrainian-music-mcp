@@ -104,4 +104,13 @@ void main() {
     expect(result['status'], 'ambiguous');
     expect(result['candidates'] as List, hasLength(2));
   });
+
+  test('search never returns artists with hate-music tags', () async {
+    mb.onSearch = (_) => [
+          artistJson('bad', 'Bad', country: 'UA', tags: ['NSBM']),
+          artistJson('ok', 'Ok', country: 'UA', tags: ['anti-nazi', 'punk']),
+        ];
+    final result = await serviceWith(mb).searchUkrainianArtists(genre: 'metal');
+    expect((result['artists'] as List).map((a) => (a as Map)['mbid']), ['ok']);
+  });
 }
