@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../log.dart';
+import 'disk_cache.dart';
 
 const kUserAgent =
     'ukrainian-music-mcp/0.1.0 ( https://github.com/gudymsasha-lgtm/ukrainian-music-mcp )';
@@ -35,6 +36,7 @@ class HttpGateway {
     this.retryDelay = const Duration(seconds: 2),
     this.requestTimeout = const Duration(seconds: 15),
     this.maxBusyRetries = 3,
+    this.diskCache,
     this.userAgent = kUserAgent,
     DateTime Function()? now,
   })  : _inner = inner ?? http.Client(),
@@ -51,6 +53,9 @@ class HttpGateway {
   /// How many times a 503/429 ("busy") answer is retried, waiting
   /// retryDelay, then twice, then four times as long.
   final int maxBusyRetries;
+
+  /// Second cache level below memory; survives restarts. Null = off.
+  final DiskCache? diskCache;
   final String userAgent;
   final DateTime Function() _now;
 
@@ -81,6 +86,14 @@ class HttpGateway {
     final cached = _cache[uri];
     if (cached != null && _now().difference(cached.at) < cacheTtl) {
       return cached.body;
+    }
+    final disk = diskCache;
+    if (disk != null) {
+      final stored = await disk.read(uri);
+      if (stored != null) {
+        _cache[uri] = (at: _now(), body: stored);
+        return stored;
+      }
     }
     for (var attempt = 1;; attempt++) {
       await _throttle(uri.host);
@@ -116,6 +129,7 @@ class HttpGateway {
         throw UpstreamException(service, status, 'Invalid JSON: $e');
       }
       _cache[uri] = (at: _now(), body: decoded);
+      if (disk != null) await disk.write(uri, decoded);
       return decoded;
     }
   }

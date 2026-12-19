@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
+import 'package:ukr_music_mcp/src/http/disk_cache.dart';
 import 'package:ukr_music_mcp/src/http/http_gateway.dart';
 
 http.Response _json(Object body, [int status = 200]) => http.Response(
@@ -214,5 +216,60 @@ void main() {
     final watch = Stopwatch()..start();
     await gw.getJson(_mb1, service: 'musicbrainz');
     expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(1000));
+  });
+
+  group('disk cache', () {
+    late Directory temp;
+    setUp(() => temp = Directory.systemTemp.createTempSync('ukr_gw_test'));
+    tearDown(() => temp.deleteSync(recursive: true));
+
+    HttpGateway gateway(DiskCache disk, void Function() onCall) => HttpGateway(
+          inner: MockClient((_) async {
+            onCall();
+            return _json({'from': 'network'});
+          }),
+          minIntervalByHost: const {},
+          diskCache: disk,
+        );
+
+    test('disk hit avoids the network', () async {
+      final disk = DiskCache(temp);
+      await disk.write(_lb1, {'from': 'disk'});
+      var calls = 0;
+      final result =
+          await gateway(disk, () => calls++).getJson(_lb1, service: 'lb');
+      expect(result, {'from': 'disk'});
+      expect(calls, 0);
+    });
+
+    test('network result is written to disk', () async {
+      final disk = DiskCache(temp);
+      await gateway(disk, () {}).getJson(_lb1, service: 'lb');
+      expect(
+        File('${temp.path}${Platform.pathSeparator}${DiskCache.fileNameFor(_lb1)}')
+            .existsSync(),
+        isTrue,
+      );
+    });
+
+    test('second gateway on same dir reads from disk', () async {
+      var calls = 0;
+      await gateway(DiskCache(temp), () => calls++)
+          .getJson(_lb1, service: 'lb');
+      await gateway(DiskCache(temp), () => calls++)
+          .getJson(_lb1, service: 'lb');
+      expect(calls, 1);
+    });
+
+    test('gateway works when disk cache fails', () async {
+      final notADir = File('${temp.path}${Platform.pathSeparator}plain.txt')
+        ..writeAsStringSync('x');
+      var calls = 0;
+      final result =
+          await gateway(DiskCache(Directory(notADir.path)), () => calls++)
+              .getJson(_lb1, service: 'lb');
+      expect(result, {'from': 'network'});
+      expect(calls, 1);
+    });
   });
 }

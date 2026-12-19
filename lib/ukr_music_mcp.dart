@@ -2,6 +2,7 @@
 library;
 
 export 'src/core/music_service.dart' show MusicService;
+export 'src/http/disk_cache.dart';
 export 'src/http/http_gateway.dart';
 export 'src/log.dart';
 export 'src/mcp/server.dart' show buildServer, kToolNames;
