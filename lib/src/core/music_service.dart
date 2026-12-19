@@ -1,10 +1,12 @@
 import '../http/http_gateway.dart';
+import '../log.dart';
 import '../models/models.dart';
 import '../sources/listenbrainz_client.dart';
 import '../sources/musicbrainz_client.dart';
 import '../data/genres.dart';
 import '../sources/wikipedia_client.dart';
 import 'artist_resolver.dart';
+import 'hooks.dart';
 import 'ids.dart';
 import 'language_detector.dart';
 import 'lucene.dart';
@@ -39,6 +41,9 @@ class MusicService {
 
   /// How many ListenBrainz candidates are checked.
   static const _maxCandidates = 10;
+
+  /// Ukrainian songs listed in the discography summary.
+  static const _summaryTitles = 30;
 
   static const maxReleasesDefault = 200;
   static const _pageSize = 100;
@@ -88,8 +93,8 @@ class MusicService {
 
   // --------------------------------------------------------------- profile
 
-  Future<Json> artistProfile(String nameOrMbid) async {
-    final resolution = await _resolver.resolve(nameOrMbid);
+  Future<Json> artistProfile(String nameOrMbid, {ChooseArtist? choose}) async {
+    final resolution = await _resolve(nameOrMbid, choose);
     if (resolution is! Found) return _failure(resolution, nameOrMbid);
     final artist = resolution.artist;
 
@@ -117,16 +122,32 @@ class MusicService {
 
   // ------------------------------------------------- similar / alternative
 
-  Future<Json> similarUkrainianArtists(String nameOrMbid, {int limit = 10}) =>
-      _neighborsResult(nameOrMbid, limit);
+  Future<Json> similarUkrainianArtists(
+    String nameOrMbid, {
+    int limit = 10,
+    ChooseArtist? choose,
+    ReportProgress? progress,
+  }) =>
+      _neighborsResult(nameOrMbid, limit, choose, progress);
 
-  Future<Json> ukrainianAlternative(String foreignArtist, {int limit = 10}) =>
-      _neighborsResult(foreignArtist, limit);
+  Future<Json> ukrainianAlternative(
+    String foreignArtist, {
+    int limit = 10,
+    ChooseArtist? choose,
+    ReportProgress? progress,
+  }) =>
+      _neighborsResult(foreignArtist, limit, choose, progress);
 
-  Future<Json> _neighborsResult(String nameOrMbid, int limit) async {
-    final resolution = await _resolver.resolve(nameOrMbid);
+  Future<Json> _neighborsResult(
+    String nameOrMbid,
+    int limit,
+    ChooseArtist? choose,
+    ReportProgress? progress,
+  ) async {
+    final resolution = await _resolve(nameOrMbid, choose);
     if (resolution is! Found) return _failure(resolution, nameOrMbid);
     final seed = resolution.artist;
+    await _report(progress, 1, 4, 'Found ${seed.name}');
     final max = limit.clamp(1, 25);
     final clock = Stopwatch()..start();
     var timedOut = false;
@@ -135,6 +156,7 @@ class MusicService {
     final seen = {seed.mbid};
 
     final similar = await _lb.similarArtists(seed.mbid, limit: 20);
+    await _report(progress, 2, 4, 'Asked ListenBrainz');
     final candidateIds = [
       for (final s in similar.take(_maxCandidates))
         if (s.mbid != seed.mbid) s.mbid,
@@ -167,6 +189,8 @@ class MusicService {
       }
     }
 
+    await _report(progress, 3, 4, 'Checked candidates');
+
     // Only real genres: folksonomy tags like "ukrainian" or "seen live"
     // would match almost any Ukrainian artist.
     final genreTags = seed.tags.where(kGenres.contains).take(3).toList();
@@ -184,6 +208,7 @@ class MusicService {
         if (found.isEmpty) rethrow;
       }
     }
+    await _report(progress, 4, 4, 'Searched by genre');
 
     return {
       'status': 'ok',
@@ -245,8 +270,11 @@ class MusicService {
   Future<Json> ukrainianDiscography(
     String nameOrMbid, {
     int maxReleases = maxReleasesDefault,
+    String detail = 'summary',
+    ChooseArtist? choose,
+    ReportProgress? progress,
   }) async {
-    final resolution = await _resolver.resolve(nameOrMbid);
+    final resolution = await _resolve(nameOrMbid, choose);
     if (resolution is! Found) return _failure(resolution, nameOrMbid);
     final artist = resolution.artist;
 
@@ -271,6 +299,13 @@ class MusicService {
           if (release.language != null) langs.add(release.language!);
         }
       }
+      final cap = total < maxReleases ? total : maxReleases;
+      await _report(
+        progress,
+        scanned.toDouble(),
+        cap.toDouble(),
+        'Scanned $scanned of $cap releases',
+      );
       if (page.releases.isEmpty) break;
       // MusicBrainz may return fewer than asked; advance by what came back.
       offset += page.releases.length;
@@ -310,17 +345,78 @@ class MusicService {
           (a, b) => (a['title'] as String).compareTo(b['title'] as String));
     }
 
+    if (detail == 'full') {
+      return {
+        'status': 'ok',
+        'artist': artist.toSummaryJson(),
+        ...buckets,
+        'releases_scanned': scanned,
+        'truncated': scanned < total,
+        'sources': _sources([kMusicBrainzSource]),
+      };
+    }
+
+    final ukrainian = buckets['ukrainian']!;
+    final shown = ukrainian.take(_summaryTitles).toList();
     return {
       'status': 'ok',
       'artist': artist.toSummaryJson(),
-      ...buckets,
+      'counts': {
+        for (final entry in buckets.entries) entry.key: entry.value.length,
+      },
+      'ukrainian': [
+        for (final song in shown)
+          {'title': song['title'], 'versions': song['versions']},
+      ],
       'releases_scanned': scanned,
       'truncated': scanned < total,
+      'hint': ukrainian.isEmpty
+          ? 'No Ukrainian-language songs found. Call again with '
+              'detail: "full" to see all songs.'
+          : 'Showing ${shown.length} of ${ukrainian.length} Ukrainian songs. '
+              'Call again with detail: "full" for every song with its '
+              'language verdict.',
       'sources': _sources([kMusicBrainzSource]),
     };
   }
 
   // --------------------------------------------------------------- helpers
+
+  /// Resolves [input]; when it is ambiguous and [choose] is given, asks the
+  /// user. Any failure of [choose] keeps the ambiguous answer.
+  Future<ArtistResolution> _resolve(String input, ChooseArtist? choose) async {
+    final resolution = await _resolver.resolve(input);
+    if (resolution is! Ambiguous || choose == null) return resolution;
+    final ArtistChoice choice;
+    try {
+      choice = await choose(resolution.candidates);
+    } catch (e) {
+      log('artist choice failed: $e');
+      return resolution;
+    }
+    return switch (choice) {
+      Chosen(:final mbid)
+          when resolution.candidates.any((a) => a.mbid == mbid) =>
+        Found(await mb.getArtist(mbid)),
+      NoneOfThese() => const NotFound(),
+      _ => resolution,
+    };
+  }
+
+  /// Sends progress if a reporter is present; never throws.
+  static Future<void> _report(
+    ReportProgress? progress,
+    double done,
+    double total,
+    String message,
+  ) async {
+    if (progress == null) return;
+    try {
+      await progress(done, total, message);
+    } catch (e) {
+      log('progress report failed: $e');
+    }
+  }
 
   static String? _clean(String? value) {
     final v = value?.trim();

@@ -219,13 +219,22 @@ McpServer buildServer(MusicService service) {
     description: "An artist's songs split into Ukrainian-language, other "
         'languages and unknown. Scans up to 200 releases.',
     inputSchema: ToolInputSchema(
-      properties: {'artist': _artistArg},
+      properties: {
+        'artist': _artistArg,
+        'detail': JsonSchema.string(
+          description: 'summary (default): counts and the first 30 Ukrainian '
+              'songs; full: every song with its language verdict.',
+        ),
+      },
       required: ['artist'],
     ),
     outputSchema: _outputSchema,
     annotations: _annotations,
     callback: (args, extra) => runTool(
-      () => service.ukrainianDiscography(_requiredString(args, 'artist')),
+      () => service.ukrainianDiscography(
+        _requiredString(args, 'artist'),
+        detail: _string(args, 'detail') ?? 'summary',
+      ),
     ),
   );
 

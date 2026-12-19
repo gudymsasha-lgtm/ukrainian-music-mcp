@@ -72,7 +72,8 @@ void main() {
                 [('rec1', 'Obiimy'), ('rec2', 'Ёлка'), ('rec3', 'Song')]),
           ],
         };
-    final result = await serviceWith(mb).ukrainianDiscography('Artist');
+    final result =
+        await serviceWith(mb).ukrainianDiscography('Artist', detail: 'full');
 
     List<String> titles(String key) =>
         [for (final s in result[key] as List) (s as Map)['title'] as String];
@@ -94,7 +95,8 @@ void main() {
                   [('rec${offset + i}', 'Song ${offset + i}')]),
           ],
         };
-    final result = await serviceWith(mb).ukrainianDiscography('Artist');
+    final result =
+        await serviceWith(mb).ukrainianDiscography('Artist', detail: 'full');
 
     expect(mb.releaseCalls, 2);
     expect(result['releases_scanned'], 200);
@@ -133,7 +135,8 @@ void main() {
               _release('r$i', 'ukr', [('rec$i', 'Song $i')]),
           ],
         };
-    final result = await serviceWith(mb).ukrainianDiscography('Artist');
+    final result =
+        await serviceWith(mb).ukrainianDiscography('Artist', detail: 'full');
     expect(mb.releaseCalls, 6);
     expect(result['releases_scanned'], 150);
     expect(result['truncated'], isFalse);
@@ -149,10 +152,77 @@ void main() {
             _release('B', 'ukr', [('rec2', 'obiimy '), ('rec3', 'Other')]),
           ],
         };
-    final result = await serviceWith(mb).ukrainianDiscography('Artist');
+    final result =
+        await serviceWith(mb).ukrainianDiscography('Artist', detail: 'full');
     final songs = (result['ukrainian'] as List).cast<Map>();
     expect(songs.map((s) => s['title']), ['Obiimy', 'Other']);
     expect(songs.first['versions'], 2);
     expect((result['artist'] as Map).containsKey('links'), isFalse);
+  });
+
+  group('summary mode', () {
+    void manyUkrainianSongs(int count) {
+      mb.onReleases = (_) => {
+            'release-count': 1,
+            'releases': [
+              _release('A', 'ukr', [
+                for (var i = 0; i < count; i++)
+                  ('rec$i', 'Song ${i.toString().padLeft(2, '0')}'),
+              ]),
+            ],
+          };
+    }
+
+    test('summary is the default and lists at most 30 Ukrainian titles',
+        () async {
+      manyUkrainianSongs(40);
+      final result = await serviceWith(mb).ukrainianDiscography('Artist');
+      expect(result['ukrainian'] as List, hasLength(30));
+      expect((result['counts'] as Map)['ukrainian'], 40);
+    });
+
+    test('summary hint names shown and total counts', () async {
+      manyUkrainianSongs(40);
+      final result = await serviceWith(mb).ukrainianDiscography('Artist');
+      expect(
+        result['hint'],
+        'Showing 30 of 40 Ukrainian songs. Call again with detail: "full" '
+        'for every song with its language verdict.',
+      );
+    });
+
+    test('summary items have only title and versions', () async {
+      manyUkrainianSongs(3);
+      final result = await serviceWith(mb).ukrainianDiscography('Artist');
+      for (final song in result['ukrainian'] as List) {
+        expect((song as Map).keys.toSet(), {'title', 'versions'});
+      }
+      expect(result.containsKey('other'), isFalse);
+    });
+
+    test('summary hint when there are no Ukrainian songs', () async {
+      mb.onReleases = (_) => {
+            'release-count': 1,
+            'releases': [
+              _release('A', 'rus', [('r1', 'Song')]),
+            ],
+          };
+      final result = await serviceWith(mb).ukrainianDiscography('Artist');
+      expect(
+        result['hint'],
+        'No Ukrainian-language songs found. Call again with detail: "full" '
+        'to see all songs.',
+      );
+      expect((result['counts'] as Map)['other'], 1);
+    });
+
+    test('detail full returns the v1 shape', () async {
+      manyUkrainianSongs(3);
+      final result =
+          await serviceWith(mb).ukrainianDiscography('Artist', detail: 'full');
+      expect((result['ukrainian'] as List).first, contains('verdict'));
+      expect(result['other'], isA<List>());
+      expect(result.containsKey('hint'), isFalse);
+    });
   });
 }
